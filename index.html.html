@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Raaya Plus — إصدار بطاقة</title>
+
+<!-- مكتبات QR و PDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  :root{
+    --green:#0f4f3a;          /* أخضر زيتي غامق */
+    --green-light:#e9f5f0;    /* أخضر فاتح ناعم */
+    --gold:#d4b86a;           /* ذهبي للإطار */
+    --gold-dark:#b89b52;      /* ذهبي داكن للنص */
+    --ink:#0f2a22;
+    --card-w: 470px;          /* عرض البطاقة على الشاشة */
+  }
+  body{
+    margin:0; padding:22px; background:#f2f7f5;
+    font-family:"Tajawal","Noto Kufi Arabic",system-ui,sans-serif;
+    color:var(--ink);
+  }
+  .wrap{max-width:920px;margin:auto}
+
+  /* شاشة الإدخال */
+  .panel{
+    background:#fff; border-radius:14px; padding:18px;
+    box-shadow:0 10px 30px rgba(0,0,0,.06); margin-bottom:14px
+  }
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .row .col{flex:1 1 280px}
+  input{
+    width:100%; padding:12px; border-radius:10px;
+    border:1px solid #dbe7e1; text-align:center; font-size:15px
+  }
+  .btn{
+    background:var(--green); color:#fff; border:0; border-radius:10px;
+    padding:10px 16px; cursor:pointer; font-weight:800
+  }
+  .btn.secondary{background:#fff;color:var(--green);border:1px solid #cfded7}
+  #status{min-height:22px;margin-top:8px;color:var(--green);font-weight:800;text-align:center}
+
+  /* شاشة البطاقة */
+  .stage{background:#fff; border-radius:14px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,.06)}
+  .card{
+    width:var(--card-w); max-width:100%; margin:10px auto; position:relative; overflow:hidden;
+    border-radius:18px; border:3px solid var(--gold);
+    /* خلفية متدرجة: فاتح في الأعلى -> غامق في الأسفل */
+    background:
+      linear-gradient(180deg, #ffffff 0%, #f5fbf8 20%, #dfeee7 45%, #c4e0d5 60%, #98c4b5 78%, #1b5a44 100%);
+    box-shadow:
+      0 16px 40px rgba(7,40,30,.16),            /* ظل خارجي */
+      inset 0 1px 0 rgba(255,255,255,.65),      /* لمعان داخلي رقيق */
+      inset 0 -8px 24px rgba(0,0,0,.08);        /* عمق داخلي خفيف */
+    padding:18px;
+  }
+  /* لمعة/انعكاس بلاستيكي واضح */
+  .card::after{
+    content:"";
+    position:absolute; left:-15%; top:-35%; width:130%; height:70%;
+    background: linear-gradient( to bottom,
+      rgba(255,255,255,.65) 0%,
+      rgba(255,255,255,.35) 45%,
+      rgba(255,255,255,.18) 70%,
+      rgba(255,255,255,0) 100%
+    );
+    transform: rotate(-12deg);
+    pointer-events:none;
+    filter: blur(0.2px);
+  }
+  /* نقش طبي رقيق جداً */
+  .card::before{
+    content:"";
+    position:absolute; inset:0;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='180'%3E%3Cg fill='none' stroke='%230f4f3a' stroke-opacity='.08' stroke-width='2'%3E%3Cpath d='M10 90 L40 90 L48 64 L70 120 L92 70 L116 130 L138 90 L240 90'/%3E%3Ccircle cx='64' cy='32' r='12'/%3E%3Cpath d='M64 44 Q64 110 98 110 T136 110' stroke='%230f4f3a' stroke-opacity='.06'/%3E%3C/g%3E%3C/svg%3E");
+    background-size:260px 180px; background-repeat:repeat;
+    mix-blend-mode:multiply;
+  }
+
+  .logos{
+    position:relative; display:flex; justify-content:space-between; align-items:center; margin-bottom:4px
+  }
+  .logos img{
+    height:70px;      /* تكبير الشعارين */
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,.12));
+  }
+  .badge{
+    display:inline-block; background:#edf7f1; color:#0c5a41;
+    padding:6px 14px; border-radius:14px; margin:8px auto; font-weight:800
+  }
+  .title{color:#083b2e; text-align:center; font-weight:900; font-size:22px; margin-top:0}
+  .sub{color:#124c3a; text-align:center; margin:4px 0 10px; transform: translateY(-4px);}
+
+  .body{display:flex; gap:14px; align-items:center; margin-top:6px}
+  .qr{
+    flex:0 0 170px; border-radius:14px; padding:10px;
+    background: linear-gradient(145deg, rgba(255,255,255,.9), rgba(238,250,245,.95));
+    border:2px solid var(--gold);
+    box-shadow: 0 8px 20px rgba(0,0,0,.10), inset 0 1px 0 rgba(255,255,255,.8);
+  }
+  .qr canvas{ width:145px; height:145px; display:block; margin:auto }
+
+  .info{ flex:1; color:#0d2e26; font-size:15px; }
+  .info .line{ margin:8px 0 }
+  .note{ color:var(--gold-dark); text-align:center; font-weight:900; margin-top:10px }
+
+  /* رفع الاسم والعبارة للأعلى قليلاً */
+  .title, .sub{ transform: translateY(-6px); }
+
+  .actions{display:flex;gap:10px;justify-content:center;margin-top:12px}
+  .btn-ghost{
+    background:#fff; color:var(--green); border:1px solid #cfded7; border-radius:10px;
+    padding:10px 14px; font-weight:800; cursor:pointer
+  }
+
+  @media print{
+    .panel, .actions{ display:none!important }
+    body{ background:#fff }
+    .stage{ box-shadow:none }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- شاشة الإدخال -->
+  <div class="panel" id="formScreen">
+    <h2 style="text-align:center;color:var(--green);margin:6px 0">Raaya Plus — رعاية بلس</h2>
+    <p style="text-align:center;color:#124c3a;margin-top:0">رعاية متميزة... وتوفير ذكي لكل خطوة في علاجك</p>
+
+    <div class="row">
+      <div class="col"><input id="inpName" placeholder="الاسم الكامل" autocomplete="name"></div>
+      <div class="col" style="max-width:260px"><input id="inpPhone" placeholder="رقم الهاتف (مثال: 0123333660)" autocomplete="tel"></div>
+      <div><button id="btnCreate" class="btn">إصدار البطاقة</button></div>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <!-- شاشة البطاقة -->
+  <div class="stage" id="cardScreen" style="display:none">
+    <div class="card" id="card">
+      <!-- العلامة المائية النصية -->
+      <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; transform:rotate(-18deg);">
+        <div style="opacity:.12; font-weight:900; font-size:28px; color:#0f4f3a;">Raaya Plus — رعاية بلس</div>
+      </div>
+
+      <div class="logos">
+        <img src="https://i.ibb.co/ZzLTwVKv/curelink.png" alt="Cure Link" onerror="this.style.display='none'">
+        <img src="https://i.ibb.co/jK5y61d/raaya.png" alt="Raaya Plus" onerror="this.style.display='none'">
+      </div>
+
+      <div class="badge" id="badge">فعالة</div>
+
+      <div class="title" id="cardName">اسم العميل</div>
+      <div class="sub">رعاية متميزة... وتوفير ذكي لكل خطوة في علاجك</div>
+
+      <div class="body">
+        <div class="qr"><canvas id="qrCanvas"></canvas></div>
+        <div class="info">
+          <div class="line"><b>رقم البطاقة:</b> <span id="cardNo">—</span></div>
+          <!-- تاريخ الإصدار مخفي من العرض لكن داخل QR -->
+          <div class="line"><b>تاريخ الانتهاء:</b> <span id="exp">—</span></div>
+          <div class="line" style="color:#1f4f74"><b>ID:</b> <span id="uid">—</span></div>
+        </div>
+      </div>
+
+      <div class="note">الرجاء تسهيل جميع الخدمات لحامل البطاقة</div>
+    </div>
+
+    <!-- الأزرار أسفل البطاقة -->
+    <div class="actions">
+      <button class="btn-ghost" id="btnPrint">🖨️ طباعة</button>
+      <button class="btn" id="btnSend">📤 إرسال البطاقة كـ PDF لواتساب</button>
+      <button class="btn-ghost" id="btnNew">◀ بطاقة جديدة</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== الإعدادات ===== */
+const API_URL = "https://script.google.com/macros/s/AKfycbyH9Ka-I3prHZxcvQQuRE8QAKCoAgvj9_G_4-MO5kYFy4rNTGRtnq-K9VpjJOEmAoud/exec";
+const WHATS_APP = "249123333660"; // رقم الشركة بدون +
+
+/* ===== مساعدين ===== */
+const $ = (id)=>document.getElementById(id);
+const fmt = (d)=>`${d.getFullYear()}-${("0"+(d.getMonth()+1)).slice(-2)}-${("0"+d.getDate()).slice(-2)}`;
+const genCardNo = ()=>"4000"+Math.floor(1000000000 + Math.random()*9000000000);
+const genID = ()=>"C"+Date.now().toString().slice(-12);
+const dLocal = s=>new Date(s).toLocaleDateString('ar-EG');
+
+let last = null;
+
+/* ===== إصدار البطاقة + حفظ الشيت ===== */
+$('btnCreate').addEventListener('click', async ()=>{
+  const name = $('inpName').value.trim();
+  const phone = $('inpPhone').value.trim();
+  if(!name || !phone){
+    $('status').textContent="⚠️ الرجاء إدخال الاسم ورقم الهاتف";
+    $('status').style.color="crimson"; return;
+  }
+  $('status').textContent="⏳ جاري الإصدار..."; $('status').style.color="var(--green)";
+
+  const cardNumber = genCardNo();
+  const issue = fmt(new Date());                                   // مخفي في الواجهة، موجود في QR
+  const expiry = fmt(new Date(new Date().setFullYear(new Date().getFullYear()+1)));
+  const status = "فعالة";
+  const uid = genID();
+
+  const qrText = [
+    `الاسم الكامل: ${name}`,
+    `رقم الهاتف: ${phone}`,
+    `رقم البطاقة: ${cardNumber}`,
+    `تاريخ الإصدار: ${issue}`,
+    `تاريخ الانتهاء: ${expiry}`,
+    `حالة البطاقة: ${status}`
+  ].join(" | ");
+
+  // عرض البطاقة
+  $('cardName').textContent = name;
+  $('cardNo').textContent = cardNumber;
+  $('exp').textContent = dLocal(expiry);
+  $('uid').textContent = uid;
+  new QRious({ element:$('qrCanvas'), value: qrText, size: 150 });
+
+  // حفظ في Google Sheet (ترتيب الأعمدة: الاسم، الهاتف، رقم البطاقة، تاريخ الإصدار، تاريخ الانتهاء، رمز QR، حالة البطاقة)
+  try{
+    const params = new URLSearchParams({ action:'create', name, phone, cardNumber, issue, expiry, qr: uid, status });
+    const res = await fetch(API_URL + "?" + params.toString());
+    const j = await res.json();
+    if(!j || !j.success){ $('status').textContent="❌ فشل حفظ البيانات"; $('status').style.color="crimson"; }
+    else{ $('status').textContent="✅ تم الإصدار والحفظ"; $('status').style.color="green"; }
+  }catch(e){
+    $('status').textContent="⚠️ خطأ في الاتصال"; $('status').style.color="crimson";
+  }
+
+  // إظهار شاشة البطاقة
+  last = {name, phone, cardNumber, issue, expiry, status, uid, qrText};
+  $('formScreen').style.display='none';
+  $('cardScreen').style.display='block';
+});
+
+/* ===== طباعة بنفس الشكل ===== */
+$('btnPrint').addEventListener('click', ()=>{
+  const styles = Array.from(document.querySelectorAll('style')).map(s=>s.outerHTML).join('\n');
+  const html = $('card').outerHTML;
+  const w = window.open('','_blank');
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">${styles}</head><body style="margin:18px">${html}<script>window.onload=()=>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
+});
+
+/* ===== إنشاء PDF بحجم بطاقة الصراف (CR80) + إرسال واتساب ===== */
+$('btnSend').addEventListener('click', async ()=>{
+  if(!last){ alert('أصدر بطاقة أولاً'); return; }
+
+  // تصوير البطاقة بجودة عالية
+  const cardEl = $('card');
+  const canvas = await html2canvas(cardEl, { scale: 3, useCORS: true, backgroundColor: '#ffffff' });
+
+  // تجهيز صورة مع نفس اللمعة الظاهرة (مأخوذة أصلاً من العنصر)
+  const dataUrl = canvas.toDataURL('image/png');
+
+  // حجم بطاقة الصراف CR80 بالملليمتر
+  const { jsPDF } = window.jspdf;
+  const W = 85.6, H = 53.98; // mm
+  const pdf = new jsPDF({ orientation:'landscape', unit:'mm', format:[W, H] });
+  pdf.addImage(dataUrl, 'PNG', 0, 0, W, H);
+
+  // نحاول مشاركة مباشرة على الموبايل (Web Share API)
+  const blob = pdf.output('blob');
+  const file = new File([blob], `RaayaPlus-${last.cardNumber}.pdf`, { type:'application/pdf' });
+  if(navigator.canShare && navigator.canShare({ files:[file] })){
+    try{
+      await navigator.share({
+        title: `Raaya Plus — ${last.name}`,
+        text: `بطاقة رعاية بلس — ${last.name}`,
+        files: [file]
+      });
+      return;
+    }catch(e){ /* تجاهل */ }
+  }
+
+  // سطح المكتب: تنزيل PDF + فتح واتساب برابط رسالة جاهزة
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `RaayaPlus-${last.cardNumber}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+  const msg = "مرحبًا، تم إصدار بطاقة رعاية بلس للعميل، المرفقة في الرابط أدناه.";
+  window.open(`https://wa.me/${WHATS_APP}?text=${encodeURIComponent(msg)}`,'_blank');
+});
+
+/* ===== بطاقة جديدة ===== */
+$('btnNew').addEventListener('click', ()=>{
+  $('cardScreen').style.display='none';
+  $('formScreen').style.display='block';
+  $('inpName').value=''; $('inpPhone').value=''; $('status').textContent='';
+  last = null;
+});
+</script>
+</body>
+</html>
